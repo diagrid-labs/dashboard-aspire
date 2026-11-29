@@ -94,7 +94,7 @@ public class DaprSidecarDiscoveryTests
     // The dashboard's materialized command-line args from the last EvaluateAsync.
     internal static List<string> DashboardArgs = new();
 
-    private static void AddOrdersWithToolkitSidecar(IDistributedApplicationBuilder builder)
+    internal static void AddOrdersWithToolkitSidecar(IDistributedApplicationBuilder builder)
     {
         builder.AddDapr();
 

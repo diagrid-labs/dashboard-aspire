@@ -113,7 +113,7 @@ The integration configures the dashboard through environment variables, so there
 |---|---|---|
 | `DEVDASHBOARD_MODE` | both modes | Always `aspire`; tells the dashboard it is started by Aspire. |
 | `DEVDASHBOARD_STATESTORE_FILE` | both modes | Path of the state store component file. In a container this is `/app/components/<file>`, for an executable the path on the host. |
-| `DEVDASHBOARD_PORT` | executable | Port the dashboard listens on; Aspire picks a free one unless you set `Port` (the variable name is `PortEnvironmentVariable`). |
+| `DEVDASHBOARD_PORT` | executable | Internal port the dashboard binds. Aspire always picks it (it is not `Port`). When you set `Port`, that is the proxy address you browse to. The variable name is `PortEnvironmentVariable` and the binary must read it. With `PortEnvironmentVariable = null` nothing is injected and the binary binds its own default, 8080. |
 | `DEVDASHBOARD_APP_COUNT` | both modes | Number of Dapr apps found. |
 | `DEVDASHBOARD_APP_<i>_ID` | both modes | App id of app `i`. |
 | `DEVDASHBOARD_APP_<i>_LABEL` | both modes | Display name of app `i`, when it has one. |
@@ -121,7 +121,7 @@ The integration configures the dashboard through environment variables, so there
 | `DEVDASHBOARD_APP_<i>_DAPR_GRPC` | both modes | Dapr sidecar gRPC address of app `i`. |
 | `DEVDASHBOARD_APP_<i>_APP_ADDR` | both modes | Address the app itself listens on, when it can be determined. |
 
-You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables, and `DiagridDashboardConfiguration.AppId`, are gone.
+You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables, are gone. `DiagridDashboardConfiguration.AppId` is obsolete and ignored; it stays for one release so existing AppHosts compile.
 
 ### Custom Naming
 

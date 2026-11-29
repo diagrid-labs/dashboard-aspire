@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 
@@ -17,6 +18,13 @@ public record DiagridDashboardConfiguration
 
     private static readonly string ExecutingPath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)
         ?? throw new("Unable to determine executing path!");
+
+    /// <summary>
+    ///     No longer used: the dashboard no longer receives an <c>APP_ID</c>. Kept for one release so existing
+    ///     AppHosts keep compiling.
+    /// </summary>
+    [Obsolete("No longer used by the dashboard; remove it.")]
+    public string AppId { get; init; } = DefaultName;
 
     /// <summary>
     ///     Absolute host path the dashboard reads its Dapr component YAML from.
