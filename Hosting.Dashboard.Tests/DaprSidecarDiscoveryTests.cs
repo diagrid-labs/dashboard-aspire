@@ -13,6 +13,8 @@ using Xunit;
 
 namespace Diagrid.Aspire.Hosting.Dashboard.Tests;
 
+// note: the helper shares static state (last materialized args), so these classes must not run in parallel.
+[Collection("AppModelEvaluation")]
 public class DaprSidecarDiscoveryTests
 {
     [Fact]
@@ -77,7 +79,7 @@ public class DaprSidecarDiscoveryTests
         Assert.Equal("host.docker.internal:15001", env["DEVDASHBOARD_APP_0_APP_ADDR"]);
     }
 
-    [Fact(Skip = "Task 10")]
+    [Fact]
     public async Task NoStaleVariables()
     {
         var (env, _) = await EvaluateAsync(AddOrdersWithToolkitSidecar);
@@ -88,6 +90,9 @@ public class DaprSidecarDiscoveryTests
 
     // The last toolkit sidecar's materialized command-line args (tests run sequentially within this class).
     private static List<string> SidecarArgs = new();
+
+    // The dashboard's materialized command-line args from the last EvaluateAsync.
+    internal static List<string> DashboardArgs = new();
 
     private static void AddOrdersWithToolkitSidecar(IDistributedApplicationBuilder builder)
     {
@@ -103,8 +108,10 @@ public class DaprSidecarDiscoveryTests
     ///     Builds the model, adds the dashboard, then evaluates the dashboard's environment callbacks the way Aspire
     ///     does at launch (<c>GetEnvironmentVariableValuesAsync</c>).
     /// </summary>
-    private static async Task<(IReadOnlyDictionary<string, string> Env, DistributedApplicationModel Model)> EvaluateAsync(
-        Action<IDistributedApplicationBuilder> arrange)
+    internal static async Task<(IReadOnlyDictionary<string, string> Env, DistributedApplicationModel Model)> EvaluateAsync(
+        Action<IDistributedApplicationBuilder> arrange,
+        DiagridDashboardLaunchMode? launchMode = null,
+        DiagridDashboardConfiguration? dashboardConfiguration = null)
     {
         var builder = DistributedApplication.CreateBuilder();
 
@@ -115,7 +122,7 @@ public class DaprSidecarDiscoveryTests
 
         arrange(builder);
 
-        var dashboard = builder.AddDiagridDashboard();
+        var dashboard = builder.AddDiagridDashboard(configuration: dashboardConfiguration, launchMode: launchMode);
 
         // The toolkit adds its sidecar resources on BeforeStartEvent; publish it (without starting DCP) to materialize them.
         using var app = builder.Build();
@@ -151,6 +158,8 @@ public class DaprSidecarDiscoveryTests
             .Create(dashboard.Resource)
             .WithEnvironmentVariablesConfig()
             .BuildAsync(executionContext);
+        var dashboardArgs = await ExecutionConfigurationBuilder.Create(dashboard.Resource).WithArgumentsConfig().BuildAsync(executionContext);
+        DashboardArgs = dashboardArgs.Arguments.Select(a => a.Value).ToList();
         return (configuration.EnvironmentVariables.ToDictionary(pair => pair.Key, pair => pair.Value), model);
     }
 
@@ -179,7 +188,7 @@ public class DaprSidecarDiscoveryTests
         }
     }
 
-    private static int AllocatedPort(IResource resource, string endpointName) =>
+    internal static int AllocatedPort(IResource resource, string endpointName) =>
         resource.Annotations.OfType<EndpointAnnotation>().Single(endpoint => endpoint.Name == endpointName)
             .AllocatedEndpoint!.Port;
 }

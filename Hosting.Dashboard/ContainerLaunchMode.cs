@@ -58,10 +58,9 @@ public sealed record ContainerLaunchMode : DiagridDashboardLaunchMode
             .WithImage(Image, Version)
             .WithContainerName(ContainerName ?? name)
             .WithBindMount(configuration.ComponentsPath, DefaultContainerComponentsPath)
-            .WithEnvironment("COMPONENT_FILE", $"{DefaultContainerComponentsPath}/{configuration.ComponentFile}")
+            .WithEnvironment("DEVDASHBOARD_STATESTORE_FILE", $"{DefaultContainerComponentsPath}/{configuration.ComponentFile}")
             .WithEnvironment("DEVDASHBOARD_MODE", "aspire")
             // note: DEVDASHBOARD_APP_COUNT and the per-app block are owned by DaprSidecarDiscovery, so both launch modes stay out of it.
-            .WithEnvironment("APP_ID", configuration.AppId)
         ;
 
         if (configuration.Port.HasValue)

@@ -19,13 +19,6 @@ public record DiagridDashboardConfiguration
         ?? throw new("Unable to determine executing path!");
 
     /// <summary>
-    ///     Dapr application id passed to the dashboard as the <c>APP_ID</c> environment variable.
-    ///     <br /><br />
-    ///     Identifies this dashboard instance within the Dapr runtime.
-    /// </summary>
-    public string AppId { get; init; } = DefaultName;
-
-    /// <summary>
     ///     Absolute host path the dashboard reads its Dapr component YAML from.
     ///     <br /><br />
     ///     When the dashboard is wired up from a <c>YamlSourceResource</c> this is filled in automatically with the
@@ -37,7 +30,7 @@ public record DiagridDashboardConfiguration
 
     /// <summary>
     ///     Filename (relative to <see cref="ComponentsPath"/>) of the component definition the dashboard should use,
-    ///     exposed via the <c>COMPONENT_FILE</c> environment variable.
+    ///     exposed via the <c>DEVDASHBOARD_STATESTORE_FILE</c> environment variable.
     /// </summary>
     public string ComponentFile { get; init; } = $"{DefaultName}-state.yaml";
 
