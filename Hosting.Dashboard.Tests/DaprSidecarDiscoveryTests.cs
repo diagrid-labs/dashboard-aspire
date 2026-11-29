@@ -54,6 +54,29 @@ public class DaprSidecarDiscoveryTests
         Assert.EndsWith(":5000", env["DEVDASHBOARD_APP_0_APP_ADDR"]);
     }
 
+    [Fact]
+    public async Task AppAddrMatchesAppPortArg()
+    {
+        var (env, _) = await EvaluateAsync(builder =>
+        {
+            builder.AddDapr();
+
+            // Two endpoints whose host ports differ from their target ports, so only the endpoint whose
+            // *target* port equals --app-port (5001) is right, and the address must use its allocated host port.
+            builder
+                .AddExecutable("orders", "dotnet", ".")
+                .WithEndpoint(name: "http", port: 15000, targetPort: 5000, scheme: "http", isProxied: false)
+                .WithEndpoint(name: "internal", port: 15001, targetPort: 5001, scheme: "http", isProxied: false)
+                .WithDaprSidecar(new DaprSidecarOptions { AppId = "orders", AppPort = 5001 });
+        });
+
+        var args = SidecarArgs;
+        Assert.Contains("--app-port", args);
+        Assert.Equal("5001", args[args.IndexOf("--app-port") + 1]);
+
+        Assert.Equal("host.docker.internal:15001", env["DEVDASHBOARD_APP_0_APP_ADDR"]);
+    }
+
     [Fact(Skip = "Task 10")]
     public async Task NoStaleVariables()
     {
@@ -62,6 +85,9 @@ public class DaprSidecarDiscoveryTests
         Assert.False(env.ContainsKey("APP_ID"));
         Assert.False(env.ContainsKey("COMPONENT_FILE"));
     }
+
+    // The last toolkit sidecar's materialized command-line args (tests run sequentially within this class).
+    private static List<string> SidecarArgs = new();
 
     private static void AddOrdersWithToolkitSidecar(IDistributedApplicationBuilder builder)
     {
@@ -113,7 +139,10 @@ public class DaprSidecarDiscoveryTests
             });
         AllocateEndpoints(model); // the args refer to the app's endpoint, which must resolve
         foreach (var sidecar in model.Resources.Where(IsToolkitSidecar).ToList())
-            await ExecutionConfigurationBuilder.Create(sidecar).WithArgumentsConfig().BuildAsync(executionContext);
+        {
+            var argsConfig = await ExecutionConfigurationBuilder.Create(sidecar).WithArgumentsConfig().BuildAsync(executionContext);
+            SidecarArgs = argsConfig.Arguments.Select(a => a.Value).ToList();
+        }
 
         // Endpoint references only render once an endpoint is allocated. DCP does that at runtime, so do it here.
         AllocateEndpoints(model);
