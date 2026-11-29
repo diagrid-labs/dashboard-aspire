@@ -47,15 +47,30 @@ internal static class DaprSidecarDiscovery
 
                 // note: --app-id is Dapr's own contract and authoritative; fall back to the parent resource name, which
                 // is what the integration defaults the app-id to anyway.
-                var appId = GetArgValue(args, "--app-id") ?? ParentName(sidecar) ?? sidecar.Name;
+                var parent = ParentResource(sidecar);
+                var appId = GetArgValue(args, "--app-id") ?? parent?.Name ?? sidecar.Name;
 
                 context.EnvironmentVariables[$"DEVDASHBOARD_APP_{index}_ID"] = appId;
                 // note: assigning the EndpointReference (not a string) is what lets Aspire render the URL from the
                 // dashboard's perspective and route container -> host through its portable bridge.
                 context.EnvironmentVariables[$"DEVDASHBOARD_APP_{index}_DAPR_HTTP"] = httpEndpoint;
 
+                // note: the toolkit gives each sidecar a random gRPC port, and the dashboard otherwise assumes
+                // <http host>:50001. Hand it the sidecar's own gRPC endpoint as host:port, resolved from the
+                // dashboard's perspective like the HTTP one.
+                var grpcEndpoint = ResolveDaprGrpcEndpoint(sidecar, args);
+                if (grpcEndpoint is not null)
+                    context.EnvironmentVariables[$"DEVDASHBOARD_APP_{index}_DAPR_GRPC"] =
+                        grpcEndpoint.Property(EndpointProperty.HostAndPort);
+
+                // note: the app address lets the dashboard reach the app itself (not only its sidecar).
+                var appEndpoint = ResolveAppEndpoint(parent, args);
+                if (appEndpoint is not null)
+                    context.EnvironmentVariables[$"DEVDASHBOARD_APP_{index}_APP_ADDR"] =
+                        appEndpoint.Property(EndpointProperty.HostAndPort);
+
                 // note: LABEL is optional and defaults to the app-id; only bother when the parent gives us something nicer.
-                var label = ParentName(sidecar);
+                var label = parent?.Name;
                 if (!string.IsNullOrEmpty(label) && !string.Equals(label, appId, StringComparison.Ordinal))
                     context.EnvironmentVariables[$"DEVDASHBOARD_APP_{index}_LABEL"] = label!;
 
@@ -148,6 +163,47 @@ internal static class DaprSidecarDiscovery
     }
 
     /// <summary>
+    ///     Picks the sidecar's gRPC endpoint. Prefers the <c>grpc</c>-named endpoint the CommunityToolkit
+    ///     Dapr integration registers, then falls back to matching the <c>--dapr-grpc-port</c> argument.
+    /// </summary>
+    private static EndpointReference? ResolveDaprGrpcEndpoint(IResource resource, IReadOnlyList<string> args)
+    {
+        if (resource is not IResourceWithEndpoints endpointResource)
+            return null;
+
+        var endpoints = resource.Annotations.OfType<EndpointAnnotation>().ToList();
+
+        var grpc = endpoints.FirstOrDefault(endpoint => endpoint.Name == "grpc");
+
+        if (grpc is null && int.TryParse(GetArgValue(args, "--dapr-grpc-port"), out var grpcPort))
+            grpc = endpoints.FirstOrDefault(endpoint => endpoint.TargetPort == grpcPort || endpoint.Port == grpcPort);
+
+        return grpc is null ? null : new EndpointReference(endpointResource, grpc.Name);
+    }
+
+    /// <summary>
+    ///     Picks the app's own endpoint, the one the sidecar forwards to. Prefers the endpoint whose target port is the
+    ///     <c>--app-port</c> argument, then falls back to the conventional <c>http</c>-named endpoint. Returns
+    ///     <c>null</c> when the parent isn't known or exposes neither.
+    /// </summary>
+    private static EndpointReference? ResolveAppEndpoint(IResource? parent, IReadOnlyList<string> args)
+    {
+        if (parent is not IResourceWithEndpoints endpointResource)
+            return null;
+
+        var endpoints = parent.Annotations.OfType<EndpointAnnotation>().ToList();
+
+        EndpointAnnotation? app = null;
+
+        if (int.TryParse(GetArgValue(args, "--app-port"), out var appPort))
+            app = endpoints.FirstOrDefault(endpoint => endpoint.TargetPort == appPort);
+
+        app ??= endpoints.FirstOrDefault(endpoint => endpoint.Name == "http");
+
+        return app is null ? null : new EndpointReference(endpointResource, app.Name);
+    }
+
+    /// <summary>
     ///     Materializes a resource's command-line arguments by running its <see cref="CommandLineArgsCallbackAnnotation"/>
     ///     callbacks against a throwaway list. Best-effort: any callback that throws when invoked out of the normal
     ///     pipeline is swallowed, leaving whatever was collected so far.
@@ -192,9 +248,9 @@ internal static class DaprSidecarDiscovery
         return null;
     }
 
-    private static string? ParentName(IResource resource) =>
+    private static IResource? ParentResource(IResource resource) =>
         resource.Annotations
             .OfType<ResourceRelationshipAnnotation>()
             .FirstOrDefault(relationship => relationship.Type == "Parent")
-            ?.Resource.Name;
+            ?.Resource;
 }

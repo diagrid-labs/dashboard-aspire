@@ -20,6 +20,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Diagrid.Aspire.Hosting.Dashboard.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <Content Include="../diagrid-logo.png" Link="/diagrid-logo.png" Pack="true" PackagePath="/" >
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
