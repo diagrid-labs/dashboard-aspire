@@ -121,7 +121,7 @@ The integration configures the dashboard through environment variables, so there
 | `DEVDASHBOARD_APP_<i>_DAPR_GRPC` | both modes | Dapr sidecar gRPC address of app `i`. |
 | `DEVDASHBOARD_APP_<i>_APP_ADDR` | both modes | Address the app itself listens on, when it can be determined. |
 
-You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables, are gone. `DiagridDashboardConfiguration.AppId` is obsolete and ignored; it stays for one release so existing AppHosts compile.
+You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables are gone. `DiagridDashboardConfiguration.AppId` is obsolete and ignored; it stays for one release so existing AppHosts compile.
 
 ### Custom Naming
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -20,6 +21,24 @@ public class LaunchModeTests
 
         Assert.Equal("/app/components/statestore.yaml", env["DEVDASHBOARD_STATESTORE_FILE"]);
         Assert.Equal("aspire", env["DEVDASHBOARD_MODE"]);
+    }
+
+    [Fact]
+    public async Task ContainerMapsHostDockerInternalToHostGateway()
+    {
+        // Docker Desktop resolves host.docker.internal by itself; on Linux the container needs the mapping, so the
+        // integration adds it for every user instead of leaving it to the AppHost.
+        var (_, model) = await DaprSidecarDiscoveryTests.EvaluateAsync(builder => { }, new ContainerLaunchMode());
+
+        var dashboard = model.Resources.Single(resource => resource.Name == "diagrid-dashboard");
+        var args = new List<object>();
+        foreach (var annotation in dashboard.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>())
+            await annotation.Callback(new ContainerRuntimeArgsCallbackContext(args));
+
+        var flat = args.Select(arg => arg.ToString()).ToList();
+        var index = flat.IndexOf("--add-host");
+        Assert.True(index >= 0, $"no --add-host in [{string.Join(", ", flat)}]");
+        Assert.Equal("host.docker.internal:host-gateway", flat[index + 1]);
     }
 
     [Fact]
