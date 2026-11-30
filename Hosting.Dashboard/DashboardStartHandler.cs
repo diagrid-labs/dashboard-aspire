@@ -47,11 +47,8 @@ internal static class DashboardStartHandler
 
         var folders = ResourcePathCollector.Normalize(perSidecar.SelectMany(paths => paths), OperatingSystem.IsWindows());
 
-        // 2. Mount.
-        var resourceTargets = folders.Select((_, index) => ResourcesTargetPrefix + index.ToString(CultureInfo.InvariantCulture)).ToList();
-        var wantedMounts = folders.Select((folder, index) => (Source: folder, Target: resourceTargets[index])).ToList();
-        SyncMounts(dashboard, target => target.StartsWith(ResourcesTargetPrefix, StringComparison.Ordinal), wantedMounts);
-        dashboard.ResourcesPathTargets = resourceTargets;
+        // 2. Mount. A restart keeps every mount it already added and only adds the missing folders.
+        dashboard.ResourcesPathTargets = MountResourceFolders(dashboard, folders, logger);
 
         // 3. Choose the store.
         string? storeFile;
@@ -74,7 +71,7 @@ internal static class DashboardStartHandler
         if (storeFile is null)
         {
             dashboard.StateStoreFileTarget = null;
-            SyncMounts(dashboard, target => target == StateStoreTarget, []);
+            // note: an existing statestore mount from an earlier start is kept (restarts never drop mounts).
             logger.LogInformation("no actorStateStore component found in {Paths}", string.Join(", ", folders));
             return;
         }
@@ -108,8 +105,46 @@ internal static class DashboardStartHandler
             logger.LogInformation("{From} → {To}", rewrite.From, rewrite.To);
     }
 
-    // note: keeps mounts that are already identical, drops our own stale ones and adds the missing ones, so a restart
-    // (which publishes the event again) neither duplicates nor leaves old mounts behind.
+    // note: keeps every /dapr/resources/<n> mount already on the dashboard, gives each newly wanted folder the next
+    // unused n and removes nothing. Returns the targets of the whole mounted set in n order. When the wanted folders
+    // differ from what is mounted, logs the difference.
+    private static IReadOnlyList<string> MountResourceFolders(
+        DiagridDashboardResource dashboard, IReadOnlyList<string> wanted, ILogger logger)
+    {
+        var mounted = new SortedDictionary<int, ContainerMountAnnotation>();
+        foreach (var mount in dashboard.Annotations.OfType<ContainerMountAnnotation>())
+            if (mount.Target.StartsWith(ResourcesTargetPrefix, StringComparison.Ordinal)
+                && int.TryParse(mount.Target.AsSpan(ResourcesTargetPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+                mounted[n] = mount;
+
+        var added = new List<string>();
+        var next = mounted.Count == 0 ? 0 : mounted.Keys.Max() + 1;
+        foreach (var folder in wanted)
+        {
+            if (mounted.Values.Any(mount => string.Equals(mount.Source, folder, StringComparison.Ordinal)))
+                continue;
+
+            var mount = new ContainerMountAnnotation(folder, ResourcesTargetPrefix + next.ToString(CultureInfo.InvariantCulture), ContainerMountType.BindMount, isReadOnly: true);
+            dashboard.Annotations.Add(mount);
+            mounted[next++] = mount;
+            added.Add(folder);
+        }
+
+        var kept = mounted.Values
+            .Select(mount => mount.Source)
+            .Where(source => !wanted.Contains(source, StringComparer.Ordinal))
+            .ToList();
+
+        if (added.Count > 0 && mounted.Count > added.Count || kept.Count > 0)
+            logger.LogInformation(
+                "resources folders changed since the last start; added: {Added}; no longer wanted but still mounted: {Kept}",
+                added.Count == 0 ? "none" : string.Join(", ", added),
+                kept.Count == 0 ? "none" : string.Join(", ", kept));
+
+        return mounted.Values.Select(mount => mount.Target).ToList();
+    }
+
+    // note: keeps a mount that is already identical, drops our own stale ones and adds the missing ones.
     private static void SyncMounts(
         DiagridDashboardResource dashboard,
         Func<string, bool> isOurs,

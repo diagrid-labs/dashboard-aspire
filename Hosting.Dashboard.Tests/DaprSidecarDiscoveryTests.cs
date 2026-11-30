@@ -173,7 +173,7 @@ public class DaprSidecarDiscoveryTests
     private static bool IsToolkitSidecar(IResource resource) =>
         resource is ExecutableResource && resource.Name.EndsWith("-dapr-cli", StringComparison.Ordinal);
 
-    private static void AllocateEndpoints(DistributedApplicationModel model)
+    internal static void AllocateEndpoints(DistributedApplicationModel model)
     {
         var next = 40000;
         // note: resources named "unallocated-*" simulate endpoints Aspire has not allocated (yet).

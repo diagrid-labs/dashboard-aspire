@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.DependencyInjection;
 using CommunityToolkit.Aspire.Hosting.Dapr;
 using Xunit;
 
@@ -210,6 +211,74 @@ public sealed class DashboardStartHandlerTests : IDisposable
         Assert.Single(mounts, m => m.Target == "/dapr/statestore");
         Assert.Equal("/dapr/resources/0", env["DEVDASHBOARD_RESOURCES_PATH"]);
         Assert.Equal("/dapr/statestore/statestore.yaml", env["DEVDASHBOARD_STATESTORE_FILE"]);
+    }
+
+    // Runs the handler once, swaps the sidecar for one that uses `secondFolder` (or none), runs it again and returns
+    // the dashboard's env plus the log lines the second run wrote.
+    private Task<(IReadOnlyDictionary<string, string> Env, DistributedApplicationModel Model)> RestartWithAsync(
+        string firstFolder, string secondFolder, List<string> secondRunLog) =>
+        DaprSidecarDiscoveryTests.EvaluateAsync(
+            Orders(firstFolder),
+            null,
+            dashboard => dashboard.GeneratedDirectory = Generated,
+            async (builder, dashboard, model, services) =>
+            {
+                var home = Dir("empty-home");
+                await DashboardStartHandler.OnBeforeStartAsync(dashboard, model, services, CancellationToken.None, home);
+
+                foreach (var sidecar in model.Resources.Where(DaprSidecarDiscovery.IsDaprSidecar).ToList())
+                    builder.Resources.Remove(sidecar);
+                builder.AddExecutable("second-sidecar", "dapr", ".")
+                    .WithArgs("run", "--app-id", "second", "--resources-path", secondFolder)
+                    .WithEndpoint(name: "http", port: 3501, targetPort: 3501, scheme: "http", isProxied: false);
+                DaprSidecarDiscoveryTests.AllocateEndpoints(model);
+
+                var logger = services.GetRequiredService<ResourceLoggerService>();
+                using var cts = new CancellationTokenSource();
+                var watcher = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await foreach (var batch in logger.WatchAsync(dashboard).WithCancellation(cts.Token))
+                            secondRunLog.AddRange(batch.Select(line => line.Content));
+                    }
+                    catch (OperationCanceledException) { }
+                });
+                await Task.Delay(200);
+                await DashboardStartHandler.OnBeforeStartAsync(dashboard, model, services, CancellationToken.None, home);
+                await Task.Delay(500);
+                cts.Cancel();
+                await Task.WhenAny(watcher, Task.Delay(2000));
+            });
+
+    [Fact]
+    public async Task RestartWithChangedFoldersKeepsMountsAndLogs()
+    {
+        var a = Dir("a");
+        var b = Dir("b");
+        var log = new List<string>();
+
+        var (env, model) = await RestartWithAsync(a, b, log);
+
+        var mounts = Mounts(DashboardOf(model)).ToList();
+        Assert.Equal(2, mounts.Count);
+        Assert.Contains(mounts, m => m.Source == a && m.Target == "/dapr/resources/0");
+        Assert.Contains(mounts, m => m.Source == b && m.Target == "/dapr/resources/1");
+        Assert.Equal("/dapr/resources/0:/dapr/resources/1", env["DEVDASHBOARD_RESOURCES_PATH"]);
+        Assert.Contains(log, line => line.Contains(b) && line.Contains(a));
+    }
+
+    [Fact]
+    public async Task RestartWithoutStoreKeepsStatestoreMountButNoEnv()
+    {
+        var a = Dir("a");
+        var b = Dir("b");
+        File.WriteAllText(Path.Combine(a, "statestore.yaml"), FlaggedStore);
+
+        var (env, model) = await RestartWithAsync(a, b, new List<string>());
+
+        Assert.Single(Mounts(DashboardOf(model)), m => m.Target == "/dapr/statestore");
+        Assert.False(env.ContainsKey("DEVDASHBOARD_STATESTORE_FILE"));
     }
 
     [Fact]
