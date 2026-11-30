@@ -144,7 +144,7 @@ public class DaprSidecarDiscoveryTests
         var executionContext = new DistributedApplicationExecutionContext(
             new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
             {
-                ServiceProvider = app.Services,
+                Services = app.Services,
             });
         AllocateEndpoints(model); // the args refer to the app's endpoint, which must resolve
         foreach (var sidecar in model.Resources.Where(IsToolkitSidecar).ToList())
