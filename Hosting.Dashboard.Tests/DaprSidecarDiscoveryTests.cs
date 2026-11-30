@@ -110,7 +110,6 @@ public class DaprSidecarDiscoveryTests
     /// </summary>
     internal static async Task<(IReadOnlyDictionary<string, string> Env, DistributedApplicationModel Model)> EvaluateAsync(
         Action<IDistributedApplicationBuilder> arrange,
-        DiagridDashboardLaunchMode? launchMode = null,
         DiagridDashboardConfiguration? dashboardConfiguration = null)
     {
         var builder = DistributedApplication.CreateBuilder();
@@ -122,7 +121,7 @@ public class DaprSidecarDiscoveryTests
 
         arrange(builder);
 
-        var dashboard = builder.AddDiagridDashboard(configuration: dashboardConfiguration, launchMode: launchMode);
+        var dashboard = builder.AddDiagridDashboard(configuration: dashboardConfiguration);
 
         // The toolkit adds its sidecar resources on BeforeStartEvent; publish it (without starting DCP) to materialize them.
         using var app = builder.Build();
