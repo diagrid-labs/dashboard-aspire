@@ -62,7 +62,6 @@ For the full list of supported component types, see the [Dapr components referen
 ```csharp
 builder.AddDiagridDashboard(stateComponent, configuration: new DiagridDashboardConfiguration
 {
-    // AppId = "diagrid-dashboard",         // Optional, Dapr APP_ID
     // Port = 8080,                         // Optional, fixed host port (ephemeral by default)
     // ComponentsPath / ComponentFile are resolved automatically from the state component.
 });
@@ -97,12 +96,32 @@ against `localhost` rather than in-cluster names):
 builder.AddDiagridDashboard(stateComponent, launchMode: new ExecutableLaunchMode("/path/to/diagrid-dashboard")
 {
     // WorkingDirectory = ".",              // Optional
-    // PortEnvironmentVariable = "PORT",    // Optional, if the binary takes its listen port from the environment
+    // PortEnvironmentVariable = "DEVDASHBOARD_PORT", // Optional, environment variable the listen port is injected into
 });
 ```
 
+The executable is started with `--no-open`, so it doesn't open a browser tab of its own.
+
 Both modes present the same shared options and both hand back an `IResourceBuilder<IDiagridDashboardResource>`, so the
 rest of your AppHost (`WaitFor`, `GetEndpoint`, `WithEnvironment`, ...) works identically regardless of which you choose.
+
+### Environment variables
+
+The integration configures the dashboard through environment variables, so there is nothing to set by hand:
+
+| Variable | Set in | Meaning |
+|---|---|---|
+| `DEVDASHBOARD_MODE` | both modes | Always `aspire`; tells the dashboard it is started by Aspire. |
+| `DEVDASHBOARD_STATESTORE_FILE` | both modes | Path of the state store component file. In a container this is `/app/components/<file>`, for an executable the path on the host. |
+| `DEVDASHBOARD_PORT` | executable | Internal port the dashboard binds. Aspire always picks it (it is not `Port`). When you set `Port`, that is the proxy address you browse to. The variable name is `PortEnvironmentVariable` and the binary must read it. With `PortEnvironmentVariable = null` nothing is injected and the binary binds its own default, 8080. |
+| `DEVDASHBOARD_APP_COUNT` | both modes | Number of Dapr apps found. |
+| `DEVDASHBOARD_APP_<i>_ID` | both modes | App id of app `i`. |
+| `DEVDASHBOARD_APP_<i>_LABEL` | both modes | Display name of app `i`, when it has one. |
+| `DEVDASHBOARD_APP_<i>_DAPR_HTTP` | both modes | Dapr sidecar HTTP address of app `i`. |
+| `DEVDASHBOARD_APP_<i>_DAPR_GRPC` | both modes | Dapr sidecar gRPC address of app `i`. |
+| `DEVDASHBOARD_APP_<i>_APP_ADDR` | both modes | Address the app itself listens on, when it can be determined. |
+
+You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables are gone. `DiagridDashboardConfiguration.AppId` is obsolete and ignored; it stays for one release so existing AppHosts compile.
 
 ### Custom Naming
 

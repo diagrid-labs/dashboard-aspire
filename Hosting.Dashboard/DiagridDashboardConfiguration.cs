@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 
@@ -19,10 +20,10 @@ public record DiagridDashboardConfiguration
         ?? throw new("Unable to determine executing path!");
 
     /// <summary>
-    ///     Dapr application id passed to the dashboard as the <c>APP_ID</c> environment variable.
-    ///     <br /><br />
-    ///     Identifies this dashboard instance within the Dapr runtime.
+    ///     No longer used: the dashboard no longer receives an <c>APP_ID</c>. Kept for one release so existing
+    ///     AppHosts keep compiling.
     /// </summary>
+    [Obsolete("No longer used by the dashboard; remove it.")]
     public string AppId { get; init; } = DefaultName;
 
     /// <summary>
@@ -37,7 +38,7 @@ public record DiagridDashboardConfiguration
 
     /// <summary>
     ///     Filename (relative to <see cref="ComponentsPath"/>) of the component definition the dashboard should use,
-    ///     exposed via the <c>COMPONENT_FILE</c> environment variable.
+    ///     exposed via the <c>DEVDASHBOARD_STATESTORE_FILE</c> environment variable.
     /// </summary>
     public string ComponentFile { get; init; } = $"{DefaultName}-state.yaml";
 

@@ -28,11 +28,11 @@ public sealed record ExecutableLaunchMode(string Command) : DiagridDashboardLaun
     public string WorkingDirectory { get; init; } = ".";
 
     /// <summary>
-    ///     Name of an environment variable to inject the resolved HTTP port into, for binaries that take their listen
-    ///     port from the environment rather than defaulting to <see cref="DefaultHttpPort"/>. Leave <c>null</c> to not
-    ///     inject anything and let the binary bind its own default.
+    ///     Name of the environment variable the resolved HTTP port is injected into. Defaults to
+    ///     <c>DEVDASHBOARD_PORT</c>, which the dashboard binary reads. Set <c>null</c> to not inject anything and let
+    ///     the binary bind its own default.
     /// </summary>
-    public string? PortEnvironmentVariable { get; init; }
+    public string? PortEnvironmentVariable { get; init; } = "DEVDASHBOARD_PORT";
 
     /// <inheritdoc />
     public string ResolveComponentsPath(IResourceBuilder<YamlFileGroupResource> components) =>
@@ -50,12 +50,19 @@ public sealed record ExecutableLaunchMode(string Command) : DiagridDashboardLaun
 
         var dashboard = builder
             .AddResource(new DiagridDashboardExecutableResource(name, Command, workingDirectory))
-            // note: no bind mount off the host, so COMPONENT_FILE points straight at the components on disk.
-            .WithEnvironment("COMPONENT_FILE", Path.Combine(configuration.ComponentsPath, configuration.ComponentFile))
-            .WithEnvironment("APP_ID", configuration.AppId)
+            // note: no bind mount off the host, so the state store file points straight at the components on disk.
+            .WithEnvironment("DEVDASHBOARD_STATESTORE_FILE", Path.Combine(configuration.ComponentsPath, configuration.ComponentFile))
+            .WithEnvironment("DEVDASHBOARD_MODE", "aspire")
+            // note: the binary would otherwise open a browser tab; Aspire's own dashboard already links to it.
+            .WithArgs("--no-open")
         ;
 
-        dashboard.WithHttpEndpoint(port: configuration.Port, targetPort: DefaultHttpPort, env: PortEnvironmentVariable);
+        // note: when the port is handed over through the environment, let Aspire pick a free target port so the dashboard
+        // doesn't clash with another process on 8080. Without that variable the binary can only bind its own default.
+        dashboard.WithHttpEndpoint(
+            port: configuration.Port,
+            targetPort: PortEnvironmentVariable is null ? DefaultHttpPort : null,
+            env: PortEnvironmentVariable);
 
         return dashboard;
     }
