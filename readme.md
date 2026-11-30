@@ -2,7 +2,7 @@
 
 ![NuGet Version](https://img.shields.io/nuget/v/Diagrid.Aspire.Hosting.Dashboard)
 
-Runs the Dapr Dev Dashboard as a container next to your Aspire resources. It finds your Dapr sidecars and their state store by itself, so most AppHosts need one line. See the [Diagrid docs](https://docs.diagrid.io) for more on the dashboard.
+This package runs the Dapr Dev Dashboard, a local dev tool, as a container next to your Aspire resources. It finds your Dapr sidecars and their state store on its own, so most AppHosts need one line. The [Dapr Dev Dashboard docs](https://docs.diagrid.io/develop/local-development/dev-dashboard/) cover the dashboard itself.
 
 Requires .NET 10 and Aspire 17.
 
@@ -46,7 +46,7 @@ When the dashboard container starts, the integration:
 - Picks the actor state store (see below) and mounts a copy of it read-only at `/dapr/statestore`. The container gets `DEVDASHBOARD_STATESTORE_FILE` with the path of that copy.
 - Sets `DEVDASHBOARD_APP_*` variables for each sidecar, so the dashboard knows the app ids and sidecar addresses.
 
-Your component folders are never written to. The copy lives under `<AppHost>/obj/diagrid-dashboard/<resource name>/statestore/`. On a restart, the mounts are kept and any new folders are added.
+The integration never writes to your component folders. The copy lives under `<AppHost>/obj/diagrid-dashboard/<resource name>/statestore/`. On a restart, it keeps the mounts and adds any new folders.
 
 Inside the dashboard container, `localhost` is the container itself. So in the copy, a `localhost:<port>` address that belongs to an Aspire container resource (such as the Redis above) is rewritten to that container's address on the container network. The log of the dashboard resource lists every rewrite. Your original file stays as it is.
 
@@ -90,11 +90,11 @@ builder.AddDiagridDashboard()
 
 The container reaches the host through `host.docker.internal`. The integration adds `--add-host host.docker.internal:host-gateway` for you.
 
-Anything the dashboard needs on the host must listen on all interfaces, not only on `127.0.0.1`. Containers from Aspire are handled for you. Host processes are not. If a state store runs as a plain process or project, its address is not rewritten, so make sure it is reachable from the container.
+Anything the dashboard needs on the host must listen on all interfaces, not only on `127.0.0.1`. The integration handles Aspire containers but not host processes. If a state store runs as a plain process or project, its address is not rewritten, so you need to make sure the container can reach it.
 
 ## File permissions
 
-The dashboard runs as uid 65532. It cannot read files with mode `600` that belong to another user. If a component folder or the state store file is unreadable, run `chmod 644` on the file, or `chmod 755` on the folder.
+The dashboard runs as uid 65532. It cannot read files with mode `600` owned by another user. If a component folder or the state store file is unreadable, run `chmod 644` on the file, or `chmod 755` on the folder.
 
 ## Health check
 
