@@ -42,7 +42,7 @@ public static class ResourceBuilderExtensions
             .WithEnvironment(context =>
             {
                 if (resource.ResourcesPathTargets.Count > 0)
-                    context.EnvironmentVariables["DEVDASHBOARD_RESOURCES_PATH"] = string.Join(",", resource.ResourcesPathTargets);
+                    context.EnvironmentVariables["DEVDASHBOARD_RESOURCES_PATH"] = string.Join(":", resource.ResourcesPathTargets);
 
                 if (resource.StateStoreFileTarget is not null)
                     context.EnvironmentVariables["DEVDASHBOARD_STATESTORE_FILE"] = resource.StateStoreFileTarget;

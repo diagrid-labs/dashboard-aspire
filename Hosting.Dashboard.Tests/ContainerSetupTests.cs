@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -11,9 +12,10 @@ namespace Diagrid.Aspire.Hosting.Dashboard.Tests;
 public class ContainerSetupTests
 {
     private static async Task<(IReadOnlyDictionary<string, string> Env, IResource Dashboard)> EvaluateDashboardAsync(
-        DiagridDashboardConfiguration? configuration = null)
+        DiagridDashboardConfiguration? configuration = null,
+        Action<DiagridDashboardResource>? configureDashboard = null)
     {
-        var (env, model) = await DaprSidecarDiscoveryTests.EvaluateAsync(builder => { }, configuration);
+        var (env, model) = await DaprSidecarDiscoveryTests.EvaluateAsync(builder => { }, configuration, configureDashboard);
         return (env, model.Resources.Single(resource => resource.Name == "diagrid-dashboard"));
     }
 
@@ -89,6 +91,24 @@ public class ContainerSetupTests
         var endpoint = dashboard.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
         Assert.Equal(9999, endpoint.Port);
         Assert.Equal(8080, endpoint.TargetPort);
+    }
+
+    [Fact]
+    public async Task ResourcesPathJoinsTargetsWithColon()
+    {
+        var (env, _) = await EvaluateDashboardAsync(configureDashboard: resource =>
+            resource.ResourcesPathTargets = ["/dapr/resources/0", "/dapr/resources/1"]);
+
+        Assert.Equal("/dapr/resources/0:/dapr/resources/1", env["DEVDASHBOARD_RESOURCES_PATH"]);
+    }
+
+    [Fact]
+    public async Task StateStoreFileSetWhenTargetSet()
+    {
+        var (env, _) = await EvaluateDashboardAsync(configureDashboard: resource =>
+            resource.StateStoreFileTarget = "/dapr/components/statestore.yaml");
+
+        Assert.Equal("/dapr/components/statestore.yaml", env["DEVDASHBOARD_STATESTORE_FILE"]);
     }
 
     [Fact]
