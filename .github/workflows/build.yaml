@@ -1,0 +1,34 @@
+name: "Build"
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: "Build and test"
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: 'read'
+
+    steps:
+
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Setup dotnet"
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The tests run the CommunityToolkit Dapr start handler, which throws
+      # "Unable to locate the Dapr CLI." without a dapr binary. CLI only, no `dapr init`.
+      - name: "Setup Dapr CLI"
+        uses: dapr/setup-dapr@v1
+
+      - name: "Build"
+        run: dotnet build -c Release
+
+      - name: "Test"
+        run: dotnet test -c Release --no-build

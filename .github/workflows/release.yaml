@@ -1,6 +1,5 @@
 name: "Release"
 on:
-  workflow_dispatch:
   release:
     types: [ published ]
 
@@ -17,29 +16,33 @@ jobs:
     
     steps:
 
-      - name: "Setup dotnet"
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: 10.*.*
-
       - name: "Checkout"
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: "Setup dotnet"
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: "Setup Dapr CLI"
+        uses: dapr/setup-dapr@v1
 
       - name: "Build Solution"
         working-directory: ./
         run: |
-          dotnet build
+          dotnet build -c Release
+
+      - name: "Test"
+        working-directory: ./
+        run: |
+          dotnet test -c Release --no-build
 
       - name: "Determine version"
         id: choose_version
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            echo "version=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.0.0-development" >> "$GITHUB_OUTPUT"
-          fi
+          echo "version=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
 
       - name: "Pack NuGet package"
         working-directory: ./Hosting.Dashboard
