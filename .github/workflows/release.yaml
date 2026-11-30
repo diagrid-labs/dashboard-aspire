@@ -72,7 +72,7 @@ jobs:
       # not the Diagrid account that owns the packages: the owner name is rejected with "No matching trust
       # policy owned by user".
       - name: "Check the nuget.org user is configured"
-        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.choose_version.outputs.publish == 'true'
         env:
           NUGETORG_USER: ${{ vars.NUGETORG_DIAGRID_USER }}
         run: |
@@ -85,12 +85,14 @@ jobs:
       # long-lived key is stored in this public repo. It needs a trusted publishing policy on nuget.org naming
       # repository owner diagridio, repository dashboard-aspire and workflow file release.yaml.
       #
-      # It also runs on workflow_dispatch, where the push below does not: a dry run then proves the policy and
-      # the user name without publishing anything. Drop that half of the condition once a real release has gone
-      # out, so that nobody who can press "Run workflow" can mint a publishing key.
+      # It is gated on the same condition as the push, so a dispatch run never mints a key: it builds, tests
+      # and packs, nothing more. It did run on dispatch once, to prove the policy and the user name before the
+      # first release under them (run 46451026707), and that half of the condition came out straight after.
+      # Anyone who can press "Run workflow" would otherwise be able to mint a key that publishes under the
+      # Diagrid account.
       - name: "NuGet login (OIDC)"
         id: nuget_login
-        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.choose_version.outputs.publish == 'true'
         uses: NuGet/login@ebc737b6fc418a6ca0073cf116ec8dc156d8b81e # v1.2.0
         with:
           user: ${{ vars.NUGETORG_DIAGRID_USER }}

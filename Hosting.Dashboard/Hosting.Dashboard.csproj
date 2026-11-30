@@ -11,7 +11,8 @@
         <IsPackable>true</IsPackable>
         <PackageIcon>/diagrid-logo.png</PackageIcon>
         <PackageReadmeFile>readme.md</PackageReadmeFile>
-        <RepositoryUrl>https://github.com/diagrid-labs/dashboard-aspire</RepositoryUrl>
+        <RepositoryUrl>https://github.com/diagridio/dashboard-aspire</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/diagridio/dashboard-aspire</PackageProjectUrl>
     </PropertyGroup>
 
     <ItemGroup>

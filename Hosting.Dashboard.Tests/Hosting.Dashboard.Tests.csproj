@@ -21,4 +21,9 @@
         <ProjectReference Include="..\Hosting.Dashboard\Hosting.Dashboard.csproj" />
     </ItemGroup>
 
+    <!-- The packable project, copied into the test output so PackagedArtifactTests reads what is actually packed. -->
+    <ItemGroup>
+        <Content Include="..\Hosting.Dashboard\Hosting.Dashboard.csproj" Link="packaging\Hosting.Dashboard.csproj" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
 </Project>
