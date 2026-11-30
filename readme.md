@@ -1,136 +1,112 @@
-# Diagrid Dashboard Aspire Integration
+# Dapr Dev Dashboard Aspire Integration
 
 ![NuGet Version](https://img.shields.io/nuget/v/Diagrid.Aspire.Hosting.Dashboard)
 
+Runs the Dapr Dev Dashboard as a container next to your Aspire resources. It finds your Dapr sidecars and their state store by itself, so most AppHosts need one line. See the [Diagrid docs](https://docs.diagrid.io) for more on the dashboard.
 
-## Getting Started
+Requires .NET 10 and Aspire 17.
 
-### 1 - Add the integration to your AppHost project
+## Quick start
 
-You can find [the package on NuGet](https://www.nuget.org/packages/Diagrid.Aspire.Hosting.Dashboard).
-
-Add the package by running:
+Add the package to your AppHost:
 
 ```bash
 dotnet add package Diagrid.Aspire.Hosting.Dashboard
 ```
 
-### 2 - Configure your AppHost
-
-The dashboard needs a Dapr state store component. Describe it as a `YamlSourceResource` and pass it to `AddDiagridDashboard`:
+Then call `AddDiagridDashboard` with no arguments, after your Dapr apps:
 
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
 
-var username = builder.AddParameter("username", "local");
-var password = builder.AddParameter("password", "zxczxc123", secret: true);
+builder.AddDapr();
 
-var postgres = builder.AddPostgres("postgres", username, password);
-var daprState = postgres.AddDatabase("dapr-state", "dapr_state");
+var redis = builder
+    .AddContainer("redis", "redis", "7-alpine")
+    .WithEndpoint(name: "tcp", port: 6380, targetPort: 6379);
 
-var stateComponent = builder.AddYamlFile("dashboard-state", new
-{
-    apiVersion = "dapr.io/v1alpha1",
-    kind = "Component",
-    metadata = new { name = "state" },
-    spec = new
-    {
-        type = "state.postgresql",
-        version = "v1",
-        metadata = new object[]
-        {
-            new { name = "connectionString", value = ReferenceExpression.Create($"host={postgres.Resource.Name} user={username.Resource} password={password.Resource} port={postgres.Resource.PrimaryEndpoint.Property(EndpointProperty.TargetPort)} dbname={daprState.Resource.DatabaseName} sslmode=disable") },
-            new { name = "actorStateStore", value = "true" },
-        },
-    },
-});
+builder
+    .AddDotnetProject("myapp", "../MyApp/MyApp.csproj")
+    .WithDaprSidecar(new DaprSidecarOptions { ResourcesPaths = [Path.Combine(builder.AppHostDirectory, "components")] })
+    .WaitFor(redis);
 
-builder.AddDiagridDashboard(stateComponent)
-    .WaitFor(daprState);
+builder.AddDiagridDashboard();
 
 builder.Build().Run();
 ```
 
-This runs the [Diagrid Dashboard](https://github.com/diagridio/diagrid-dashboard) container alongside the rest of your Aspire resources, automatically wired into the dashboard so you can open it directly from the Aspire UI. The state component YAML is materialized at startup and bind-mounted into the container, so nothing needs to be checked in or copied to the build output.
+The dashboard shows up in the Aspire dashboard with an HTTP endpoint. The `AppHost` and `TestApi` projects in this repo are a working sample, with an actor and a workflow.
 
-For the full list of supported component types, see the [Dapr components reference](https://docs.dapr.io/reference/components-reference/).
+## What gets discovered and mounted
 
-## 3 - Configuring the Dashboard
+When the dashboard container starts, the integration:
 
-`DiagridDashboardConfiguration` holds the options that apply no matter how the dashboard is launched:
+- Looks at every Dapr sidecar in your AppHost and reads its `--resources-path` values. A sidecar without any uses `~/.dapr/components`.
+- Mounts each folder read-only at `/dapr/resources/<n>`, counting from 0. The container gets `DEVDASHBOARD_RESOURCES_PATH` with these targets joined by `:`.
+- Picks the actor state store (see below) and mounts a copy of it read-only at `/dapr/statestore`. The container gets `DEVDASHBOARD_STATESTORE_FILE` with the path of that copy.
+- Sets `DEVDASHBOARD_APP_*` variables for each sidecar, so the dashboard knows the app ids and sidecar addresses.
+
+Your component folders are never written to. The copy lives under `<AppHost>/obj/diagrid-dashboard/<resource name>/statestore/`. On a restart, the mounts are kept and any new folders are added.
+
+Inside the dashboard container, `localhost` is the container itself. So in the copy, a `localhost:<port>` address that belongs to an Aspire container resource (such as the Redis above) is rewritten to that container's address on the container network. The log of the dashboard resource lists every rewrite. Your original file stays as it is.
+
+## Choosing the state store
+
+The integration takes the first `state.*` component with `actorStateStore: "true"`. It searches the sidecars in order, and the files of each folder in ordinal order. If other flagged components differ from the one it picked, it logs a warning that names them.
+
+To choose a different one, set `ComponentFile` to a path. A relative path is resolved against the AppHost directory. The file must exist, or startup fails.
 
 ```csharp
-builder.AddDiagridDashboard(stateComponent, configuration: new DiagridDashboardConfiguration
+builder.AddDiagridDashboard(configuration: new DiagridDashboardConfiguration
 {
-    // Port = 8080,                         // Optional, fixed host port (ephemeral by default)
-    // ComponentsPath / ComponentFile are resolved automatically from the state component.
+    ComponentFile = "components/other-statestore.yaml",
 });
 ```
 
-## 4 - Choosing how the Dashboard runs
+If no store is found, the dashboard still starts, and the log says which folders were searched.
 
-How the dashboard is launched is a separate concern from its shared configuration, expressed through an
-`IDiagridDashboardLaunchMode`. Two implementations ship in the box.
+## Configuration
 
-### Container (default)
+`DiagridDashboardConfiguration` has these options:
 
-If you pass no launch mode, the dashboard runs as a container. Container-specific knobs (image, tag, container name)
-live on `ContainerLaunchMode`:
-
-```csharp
-builder.AddDiagridDashboard(stateComponent, launchMode: new ContainerLaunchMode
-{
-    // Image = "ghcr.io/diagridio/diagrid-dashboard", // Optional
-    // Version = "latest",                            // Optional, image tag
-    // ContainerName = "diagrid-dashboard",           // Optional, defaults to the resource name
-});
-```
-
-### Local executable
-
-To run the dashboard as a process on the host instead — no container runtime involved — pass an `ExecutableLaunchMode`
-pointing at the binary. It reads the same component YAML, but from the host perspective (so connection strings resolve
-against `localhost` rather than in-cluster names):
-
-```csharp
-builder.AddDiagridDashboard(stateComponent, launchMode: new ExecutableLaunchMode("/path/to/diagrid-dashboard")
-{
-    // WorkingDirectory = ".",              // Optional
-    // PortEnvironmentVariable = "DEVDASHBOARD_PORT", // Optional, environment variable the listen port is injected into
-});
-```
-
-The executable is started with `--no-open`, so it doesn't open a browser tab of its own.
-
-Both modes present the same shared options and both hand back an `IResourceBuilder<IDiagridDashboardResource>`, so the
-rest of your AppHost (`WaitFor`, `GetEndpoint`, `WithEnvironment`, ...) works identically regardless of which you choose.
-
-### Environment variables
-
-The integration configures the dashboard through environment variables, so there is nothing to set by hand:
-
-| Variable | Set in | Meaning |
+| Option | Default | Meaning |
 |---|---|---|
-| `DEVDASHBOARD_MODE` | both modes | Always `aspire`; tells the dashboard it is started by Aspire. |
-| `DEVDASHBOARD_STATESTORE_FILE` | both modes | Path of the state store component file. In a container this is `/app/components/<file>`, for an executable the path on the host. |
-| `DEVDASHBOARD_PORT` | executable | Internal port the dashboard binds. Aspire always picks it (it is not `Port`). When you set `Port`, that is the proxy address you browse to. The variable name is `PortEnvironmentVariable` and the binary must read it. With `PortEnvironmentVariable = null` nothing is injected and the binary binds its own default, 8080. |
-| `DEVDASHBOARD_APP_COUNT` | both modes | Number of Dapr apps found. |
-| `DEVDASHBOARD_APP_<i>_ID` | both modes | App id of app `i`. |
-| `DEVDASHBOARD_APP_<i>_LABEL` | both modes | Display name of app `i`, when it has one. |
-| `DEVDASHBOARD_APP_<i>_DAPR_HTTP` | both modes | Dapr sidecar HTTP address of app `i`. |
-| `DEVDASHBOARD_APP_<i>_DAPR_GRPC` | both modes | Dapr sidecar gRPC address of app `i`. |
-| `DEVDASHBOARD_APP_<i>_APP_ADDR` | both modes | Address the app itself listens on, when it can be determined. |
+| `Image` | `ghcr.io/diagridio/dev-dashboard` | Image to run, without a tag. |
+| `Version` | `0.0.31` | Image tag. |
+| `ContainerName` | the resource name | Fixed container name. |
+| `Port` | ephemeral | Fixed host port for the HTTP endpoint. |
+| `ComponentFile` | none | State store file to use instead of the discovered one. |
 
-You don't list the apps yourself: discovery reads the sidecars that the CommunityToolkit Dapr integration (`WithDaprSidecar`) adds to your AppHost and fills in the `DEVDASHBOARD_APP_*` variables from them. The older `APP_ID` and `COMPONENT_FILE` variables are gone. `DiagridDashboardConfiguration.AppId` is obsolete and ignored; it stays for one release so existing AppHosts compile.
+To run more than one dashboard, pass a name: `builder.AddDiagridDashboard("my-dashboard")`.
 
-### Custom Naming
-
-If you want to run more than one dashboard instance, or you'd just prefer a different resource name, pass a name:
+The integration sets `DEVDASHBOARD_MODE=aspire` and `DEVDASHBOARD_IN_CONTAINER=true` itself. You can add other `DEVDASHBOARD_*` variables with `WithEnvironment`, for example:
 
 ```csharp
-builder.AddDiagridDashboard(stateComponent, name: "my-dashboard");
+builder.AddDiagridDashboard()
+    .WithEnvironment("DEVDASHBOARD_TELEMETRY_OPTOUT", "true");
 ```
 
-## Additional Resources
+## Linux
 
-See the [Diagrid Dashboard](https://docs.diagrid.io/develop/local-development/dev-dashboard/) page in the Diagrid docs for more on the dashboard itself.
+The container reaches the host through `host.docker.internal`. The integration adds `--add-host host.docker.internal:host-gateway` for you.
+
+Anything the dashboard needs on the host must listen on all interfaces, not only on `127.0.0.1`. Containers from Aspire are handled for you. Host processes are not. If a state store runs as a plain process or project, its address is not rewritten, so make sure it is reachable from the container.
+
+## File permissions
+
+The dashboard runs as uid 65532. It cannot read files with mode `600` that belong to another user. If a component folder or the state store file is unreadable, run `chmod 644` on the file, or `chmod 755` on the folder.
+
+## Health check
+
+The dashboard resource has an HTTP health check on `/api/health`. When the state store is unreachable, the resource can stay Unhealthy for about 30 seconds. Use `WaitFor(redis)` on your apps so the store is up first.
+
+## Migrating from 1.x
+
+2.0 targets `net10.0` and Aspire 17 only, and it only runs the dashboard as a container.
+
+- `AddDiagridDashboard(stateComponent, ...)` is now `AddDiagridDashboard(name, configuration)`. Remove the `YamlSourceResource` and the `AddYamlFile` call. Put the state store in a component file that a sidecar already uses.
+- `IDiagridDashboardLaunchMode`, `ContainerLaunchMode` and `ExecutableLaunchMode` are removed. Their container options (`Image`, `Version`, `ContainerName`) are on `DiagridDashboardConfiguration`.
+- `DiagridDashboardConfiguration.AppId` and `ComponentsPath` are removed.
+- `ComponentFile` used to be a filename inside the generated component folder. It is now a path to a component file, relative to the AppHost directory, that overrides the discovered state store.
+- The `APP_ID` and `COMPONENT_FILE` variables are gone.
+- The default image is now `ghcr.io/diagridio/dev-dashboard`, at version `0.0.31`.

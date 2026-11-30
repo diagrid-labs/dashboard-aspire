@@ -3,12 +3,13 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
-        <ImplicitUsings>disable</ImplicitUsings>
+        <ImplicitUsings>enable</ImplicitUsings>
         <RootNamespace>Diagrid.Aspire.Test.TestApi</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\ServiceDefaults\ServiceDefaults.csproj" />
+      <PackageReference Include="Dapr.Actors.AspNetCore" Version="1.19.1" />
+      <PackageReference Include="Dapr.Workflow" Version="1.19.1" />
     </ItemGroup>
 
 </Project>

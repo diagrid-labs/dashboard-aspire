@@ -10,16 +10,13 @@
 
     <ItemGroup>
       <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+      <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
+      <PackageReference Include="CommunityToolkit.Aspire.Hosting.Dapr" Version="17.0.0-preview.1.261120-0454" />
     </ItemGroup>
 
     <ItemGroup>
       <ProjectReference Include="..\Hosting.Dashboard\Hosting.Dashboard.csproj" IsAspireProjectResource="false" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
-      <PackageReference Include="Aspire.Hosting.Yarp" Version="17.0.0" />
-      <PackageReference Include="CommunityToolkit.Aspire.Hosting.Dapr" Version="17.0.0-preview.1.261120-0454" />
+      <ProjectReference Include="..\TestApi\TestApi.csproj" IsAspireProjectResource="false" />
     </ItemGroup>
 
 </Project>

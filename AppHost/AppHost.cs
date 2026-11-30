@@ -1,43 +1,24 @@
-using Aspire.Hosting.Yarp;
+using CommunityToolkit.Aspire.Hosting.Dapr;
 using Diagrid.Aspire.Hosting.Dashboard;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddDapr();
 
-var username = builder.AddParameter("username", "local");
-var password = builder.AddParameter("password", "zxczxc123", true);
-
-var postgres = builder.AddPostgres("postgres", username, password, port: 5432);
-var daprStateDatabase = postgres.AddDatabase("dapr-state", "dapr_state");
-
-// A dapr-ized app so the dashboard has a sidecar to discover.
-builder
-    .AddContainer("myapp", "docker.io/traefik/whoami")
-    .WithHttpEndpoint(targetPort: 80)
-    .WithDaprSidecar()
-;
+// A plain container, so there is no password or TLS to configure. Host port 6380 avoids a local Redis on 6379.
+var redis = builder
+    .AddContainer("redis", "redis", "7-alpine")
+    .WithEndpoint(name: "tcp", port: 6380, targetPort: 6379);
 
 builder
-    .AddContainer("myapp2", "docker.io/traefik/whoami")
-    .WithHttpEndpoint(targetPort: 80)
-    .WithDaprSidecar()
-;
-
-var diagridDashboard = builder
-    .AddDiagridDashboard()
-    .WaitFor(daprStateDatabase);
-
-builder.AddYarp("proxy")
-    .WithHostPort(80)
-    .WaitFor(diagridDashboard)
-    .WithConfiguration((yarpConfiguration) =>
+    .AddDotnetProject("testapi", Path.Combine(builder.AppHostDirectory, "..", "TestApi", "TestApi.csproj"))
+    .WithDaprSidecar(new DaprSidecarOptions
     {
-        yarpConfiguration
-            .AddRoute(diagridDashboard.GetEndpoint("http"))
-            .WithMatchHosts("diagrid-dashboard.localhost")
-        ;
+        ResourcesPaths = [Path.Combine(builder.AppHostDirectory, "components")],
     })
-;
+    .WaitFor(redis);
+
+// Finds the sidecar, its component folder and the actor state store by itself.
+builder.AddDiagridDashboard();
 
 builder.Build().Run();

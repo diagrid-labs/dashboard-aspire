@@ -2,7 +2,6 @@
   <Folder Name="/Test/">
     <Project Path="TestApi/TestApi.csproj" />
     <Project Path="AppHost/AppHost.csproj" />
-    <Project Path="ServiceDefaults/ServiceDefaults.csproj" />
     <Project Path="Hosting.Dashboard.Tests/Hosting.Dashboard.Tests.csproj" />
   </Folder>
   <Project Path="Hosting.Dashboard/Hosting.Dashboard.csproj" />
