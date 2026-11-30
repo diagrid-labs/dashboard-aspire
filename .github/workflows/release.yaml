@@ -1,5 +1,11 @@
 name: "Release"
+
+# Publishing happens on ONE trigger: a published GitHub Release, whose tag name becomes the package version
+# verbatim. workflow_dispatch packs the same way but does NOT push, so a release can be rehearsed. That split
+# is load-bearing: without it a dispatch run would push the dry-run version to nuget.org, where no version can
+# ever be taken back.
 on:
+  workflow_dispatch:
   release:
     types: [ published ]
 
@@ -39,17 +45,62 @@ jobs:
         run: |
           dotnet test -c Release --no-build
 
+      # The tag name becomes the package version verbatim. A dispatch run has no tag, so it packs a version
+      # named so it could never be mistaken for a real one if it ever escaped.
       - name: "Determine version"
         id: choose_version
         run: |
-          echo "version=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            version="${{ github.event.release.tag_name }}"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            version="0.0.0-dryrun.$(git rev-parse --short HEAD)"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Packing version $version"
 
       - name: "Pack NuGet package"
         working-directory: ./Hosting.Dashboard
         run: |
           dotnet pack --configuration Release --output ./nupkg /p:PackageVersion=${{ steps.choose_version.outputs.version }}
 
+      # NuGet/login says nothing useful when this is empty, so the precondition is checked here where the
+      # message can name the fix. It is a nuget.org profile name, not a credential, which is why it is a
+      # repository variable rather than a secret. The name wanted is the trusted publishing policy's CREATOR,
+      # not the Diagrid account that owns the packages: the owner name is rejected with "No matching trust
+      # policy owned by user".
+      - name: "Check the nuget.org user is configured"
+        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          NUGETORG_USER: ${{ vars.NUGETORG_DIAGRID_USER }}
+        run: |
+          if [ -z "$NUGETORG_USER" ]; then
+            echo "::error::Repository variable NUGETORG_DIAGRID_USER is not set. It holds the nuget.org profile name of whoever created the trusted publishing policy for diagridio/dashboard-aspire."
+            exit 1
+          fi
+
+      # Trades the job's OIDC token for a nuget.org key that lives one hour and can be used once, so no
+      # long-lived key is stored in this public repo. It needs a trusted publishing policy on nuget.org naming
+      # repository owner diagridio, repository dashboard-aspire and workflow file release.yaml.
+      #
+      # It also runs on workflow_dispatch, where the push below does not: a dry run then proves the policy and
+      # the user name without publishing anything. Drop that half of the condition once a real release has gone
+      # out, so that nobody who can press "Run workflow" can mint a publishing key.
+      - name: "NuGet login (OIDC)"
+        id: nuget_login
+        if: steps.choose_version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+        uses: NuGet/login@ebc737b6fc418a6ca0073cf116ec8dc156d8b81e # v1.2.0
+        with:
+          user: ${{ vars.NUGETORG_DIAGRID_USER }}
+
       - name: "Publish to NuGet.org"
+        if: steps.choose_version.outputs.publish == 'true'
         working-directory: ./Hosting.Dashboard
         run: |
-          dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
+          dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key ${{ steps.nuget_login.outputs.NUGET_API_KEY }} --skip-duplicate
+
+      - name: "Dry run summary"
+        if: steps.choose_version.outputs.publish != 'true'
+        run: echo "::notice::Dry run. Packed ${{ steps.choose_version.outputs.version }}; nothing was pushed to NuGet.org."
