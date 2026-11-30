@@ -88,7 +88,7 @@ internal static class DaprSidecarDiscovery
     ///     and it actually exposes endpoints. Keying on the binary rather than a specific integration's types keeps this
     ///     working if the sidecar ever moves from an executable into a container.
     /// </summary>
-    private static bool IsDaprSidecar(IResource resource)
+    internal static bool IsDaprSidecar(IResource resource)
     {
         var binary = LaunchBinaryName(resource);
 
@@ -208,7 +208,7 @@ internal static class DaprSidecarDiscovery
     ///     callbacks against a throwaway list. Best-effort: any callback that throws when invoked out of the normal
     ///     pipeline is swallowed, leaving whatever was collected so far.
     /// </summary>
-    private static async Task<IReadOnlyList<string>> MaterializeArgsAsync(IResource resource, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<string>> MaterializeArgsAsync(IResource resource, CancellationToken cancellationToken)
     {
         var args = new List<object>();
 
@@ -246,6 +246,28 @@ internal static class DaprSidecarDiscovery
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Reads every value of a repeatable flag, in both the <c>--flag value</c> and <c>--flag=value</c> forms.
+    /// </summary>
+    internal static IReadOnlyList<string> GetArgValues(IReadOnlyList<string> args, string flag)
+    {
+        var values = new List<string>();
+        var inline = flag + "=";
+
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i] == flag)
+            {
+                if (i + 1 < args.Count)
+                    values.Add(args[++i]);
+            }
+            else if (args[i].StartsWith(inline, StringComparison.Ordinal))
+                values.Add(args[i][inline.Length..]);
+        }
+
+        return values;
     }
 
     private static IResource? ParentResource(IResource resource) =>
