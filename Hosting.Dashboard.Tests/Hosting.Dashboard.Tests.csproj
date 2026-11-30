@@ -21,9 +21,11 @@
         <ProjectReference Include="..\Hosting.Dashboard\Hosting.Dashboard.csproj" />
     </ItemGroup>
 
-    <!-- The packable project, copied into the test output so PackagedArtifactTests reads what is actually packed. -->
+    <!-- The packable project and the icon it packs, copied into the test output so the packaging tests read
+         what actually gets packed rather than a second copy of the same strings. -->
     <ItemGroup>
         <Content Include="..\Hosting.Dashboard\Hosting.Dashboard.csproj" Link="packaging\Hosting.Dashboard.csproj" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="..\diagrid-logo.png" Link="packaging\diagrid-logo.png" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
 </Project>

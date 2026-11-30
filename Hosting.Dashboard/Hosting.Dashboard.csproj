@@ -9,7 +9,9 @@
         <PackageId>Diagrid.Aspire.Hosting.Dashboard</PackageId>
         <AssemblyName>Diagrid.Aspire.Hosting.Dashboard</AssemblyName>
         <IsPackable>true</IsPackable>
-        <PackageIcon>/diagrid-logo.png</PackageIcon>
+        <!-- No leading slash: the value must match the archive entry that PackagePath produces below,
+             or nuget.org silently renders the default icon, as it did for 1.0.0. -->
+        <PackageIcon>diagrid-logo.png</PackageIcon>
         <PackageReadmeFile>readme.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/diagridio/dashboard-aspire</RepositoryUrl>
         <PackageProjectUrl>https://github.com/diagridio/dashboard-aspire</PackageProjectUrl>
