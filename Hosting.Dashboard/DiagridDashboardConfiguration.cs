@@ -32,7 +32,10 @@ public record DiagridDashboardConfiguration
     public int? Port { get; init; }
 
     /// <summary>
-    ///     Optional filename of the Dapr state store component the dashboard should use, when it isn't discovered.
+    ///     Optional host path to a Dapr state store component file. A relative path is resolved against the AppHost
+    ///     directory. It overrides the automatic pick of the actor state store from the sidecars' component folders.
+    ///     <br /><br />
+    ///     The dashboard fails to start if the file doesn't exist. Leave <c>null</c> to use the automatic pick.
     /// </summary>
     public string? ComponentFile { get; init; }
 }

@@ -27,7 +27,7 @@ internal static class StateStorePicker
                 continue;
 
             var files = Directory
-                .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
                 .Where(file => file.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)
                                || file.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(file => Path.GetRelativePath(folder, file), StringComparer.Ordinal);

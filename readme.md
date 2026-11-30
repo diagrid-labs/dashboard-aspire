@@ -8,15 +8,39 @@ Requires .NET 10 and Aspire 17.
 
 ## Quick start
 
-Add the package to your AppHost:
+Add this package to your AppHost, together with the packages the sample below uses:
 
 ```bash
 dotnet add package Diagrid.Aspire.Hosting.Dashboard
+dotnet add package Aspire.Hosting.Dotnet
+dotnet add package CommunityToolkit.Aspire.Hosting.Dapr
+```
+
+Put the actor state store in a component file, for example `components/statestore.yaml`:
+
+```yaml
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+spec:
+  type: state.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: localhost:6380
+    - name: redisPassword
+      value: ""
+    - name: actorStateStore
+      value: "true"
 ```
 
 Then call `AddDiagridDashboard` with no arguments, after your Dapr apps:
 
 ```csharp
+using CommunityToolkit.Aspire.Hosting.Dapr;
+using Diagrid.Aspire.Hosting.Dashboard;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 builder.AddDapr();
@@ -34,6 +58,8 @@ builder.AddDiagridDashboard();
 
 builder.Build().Run();
 ```
+
+Give the store container a fixed host port that matches the address in the component file. `AddRedis()` would not work here, because it gets a random port and a password.
 
 The dashboard shows up in the Aspire dashboard with an HTTP endpoint. The `AppHost` and `TestApi` projects in this repo are a working sample, with an actor and a workflow.
 
@@ -54,7 +80,7 @@ Inside the dashboard container, `localhost` is the container itself. So in the c
 
 The integration takes the first `state.*` component with `actorStateStore: "true"`. It searches the sidecars in order, and the files of each folder in ordinal order. If other flagged components differ from the one it picked, it logs a warning that names them.
 
-To choose a different one, set `ComponentFile` to a path. A relative path is resolved against the AppHost directory. The file must exist, or startup fails.
+To get a fixed choice, set `ComponentFile` to a path. A relative path is resolved against the AppHost directory. The file must exist, or startup fails.
 
 ```csharp
 builder.AddDiagridDashboard(configuration: new DiagridDashboardConfiguration

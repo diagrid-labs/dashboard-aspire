@@ -36,7 +36,17 @@ internal static class DashboardStartHandler
         var perSidecar = new List<IReadOnlyList<string>>();
         foreach (var sidecar in model.Resources.Where(DaprSidecarDiscovery.IsDaprSidecar))
         {
-            var args = await DaprSidecarDiscovery.MaterializeArgsAsync(sidecar, ct);
+            var (args, failure) = await DaprSidecarDiscovery.TryMaterializeArgsAsync(sidecar, ct);
+            if (failure is not null)
+            {
+                // note: without its args we can't tell which folders the sidecar reads. Falling back to ~/.dapr/components
+                // could pick a store the sidecar never uses, so we skip it instead.
+                logger.LogWarning(
+                    "could not read the arguments of sidecar {Sidecar} ({Reason}); skipping its component folders",
+                    sidecar.Name, failure.Message);
+                continue;
+            }
+
             var workingDirectory = sidecar is ExecutableResource { WorkingDirectory: { Length: > 0 } directory }
                 ? directory
                 : Directory.GetCurrentDirectory();

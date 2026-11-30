@@ -296,4 +296,46 @@ public sealed class DashboardStartHandlerTests : IDisposable
         Assert.Equal("/dapr/statestore/statestore.yaml", env["DEVDASHBOARD_STATESTORE_FILE"]);
         Assert.Equal(FlaggedStore, File.ReadAllText(Path.Combine(Generated, "statestore", "statestore.yaml")));
     }
+
+    [Fact]
+    public async Task SidecarWhoseArgsFailDoesNotFallBackToDaprHome()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var home = Dir("home-components");
+        File.WriteAllText(Path.Combine(home, "statestore.yaml"), FlaggedStore);
+        var log = new List<string>();
+
+        var (env, model) = await DaprSidecarDiscoveryTests.EvaluateAsync(
+            builder => builder
+                .AddExecutable("broken-sidecar", "dapr", ".")
+                .WithArgs(_ => throw new InvalidOperationException("args boom"))
+                .WithEndpoint(name: "http", port: 3501, targetPort: 3501, scheme: "http", isProxied: false),
+            null,
+            dashboard => dashboard.GeneratedDirectory = Generated,
+            async (builder, dashboard, model, services) =>
+            {
+                var logger = services.GetRequiredService<ResourceLoggerService>();
+                using var cts = new CancellationTokenSource();
+                var watcher = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await foreach (var batch in logger.WatchAsync(dashboard).WithCancellation(cts.Token))
+                            log.AddRange(batch.Select(line => line.Content));
+                    }
+                    catch (OperationCanceledException) { }
+                });
+                await Task.Delay(200);
+                await DashboardStartHandler.OnBeforeStartAsync(dashboard, model, services, CancellationToken.None, home);
+                await Task.Delay(500);
+                cts.Cancel();
+                await Task.WhenAny(watcher, Task.Delay(2000));
+            });
+
+        Assert.Empty(Mounts(DashboardOf(model)));
+        Assert.False(env.ContainsKey("DEVDASHBOARD_STATESTORE_FILE"));
+        Assert.Contains(log, line => line.Contains("broken-sidecar") && line.Contains("args boom"));
+    }
 }

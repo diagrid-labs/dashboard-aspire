@@ -24,7 +24,9 @@ internal static class ResourcePathCollector
             ? [daprHomeComponents]
             : resourcesPathArgs.Select(path => Path.GetFullPath(path, workingDirectory));
 
-        return candidates.Where(Directory.Exists).ToList();
+        // note: the toolkit keeps ResourcesPaths in a hash set, so the argument order differs per process. Sorting keeps
+        // the store pick stable between runs.
+        return candidates.Where(Directory.Exists).Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>

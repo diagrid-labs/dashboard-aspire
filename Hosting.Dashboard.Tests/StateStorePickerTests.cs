@@ -135,4 +135,30 @@ public sealed class StateStorePickerTests : IDisposable
 
         Assert.Equal(file, StateStorePicker.Pick([[Folder("home/components")]])!.FilePath);
     }
+
+    [Fact]
+    public void UnreadableSubfolderIsSkipped()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var file = Write("a/store.yaml", Store("s"));
+        var locked = Path.Combine(_root, "a", "locked");
+        Directory.CreateDirectory(locked);
+        File.WriteAllText(Path.Combine(locked, "other.yaml"), Store("o"));
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+
+        try
+        {
+            var choice = StateStorePicker.Pick([[Folder("a")]]);
+
+            Assert.NotNull(choice);
+            Assert.Equal(file, choice!.FilePath);
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
 }

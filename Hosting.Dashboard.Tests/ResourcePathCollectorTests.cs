@@ -93,4 +93,15 @@ public sealed class ResourcePathCollectorTests : IDisposable
         Assert.Single(ResourcePathCollector.Normalize(["C:/A", "c:/a"], ignoreCase: true));
         Assert.Equal(2, ResourcePathCollector.Normalize(["C:/A", "c:/a"], ignoreCase: false).Count);
     }
+
+    [Fact]
+    public void PathsAreReturnedInOrdinalOrder()
+    {
+        var b = Dir("b-path");
+        var a = Dir("a-path");
+
+        var result = ResourcePathCollector.ForSidecar([b, a], _root, Path.Combine(_root, "nohome"));
+
+        Assert.Equal([a, b], result);
+    }
 }
