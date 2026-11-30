@@ -88,7 +88,7 @@ internal static class DaprSidecarDiscovery
     ///     and it actually exposes endpoints. Keying on the binary rather than a specific integration's types keeps this
     ///     working if the sidecar ever moves from an executable into a container.
     /// </summary>
-    private static bool IsDaprSidecar(IResource resource)
+    internal static bool IsDaprSidecar(IResource resource)
     {
         var binary = LaunchBinaryName(resource);
 
@@ -208,9 +208,18 @@ internal static class DaprSidecarDiscovery
     ///     callbacks against a throwaway list. Best-effort: any callback that throws when invoked out of the normal
     ///     pipeline is swallowed, leaving whatever was collected so far.
     /// </summary>
-    private static async Task<IReadOnlyList<string>> MaterializeArgsAsync(IResource resource, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<string>> MaterializeArgsAsync(IResource resource, CancellationToken cancellationToken) =>
+        (await TryMaterializeArgsAsync(resource, cancellationToken)).Args;
+
+    /// <summary>
+    ///     Like <see cref="MaterializeArgsAsync"/>, but reports the exception a callback threw, so the caller can tell
+    ///     "no arguments" from "arguments we couldn't read".
+    /// </summary>
+    internal static async Task<(IReadOnlyList<string> Args, Exception? Failure)> TryMaterializeArgsAsync(
+        IResource resource, CancellationToken cancellationToken)
     {
         var args = new List<object>();
+        Exception? failure = null;
 
         if (resource.TryGetAnnotationsOfType<CommandLineArgsCallbackAnnotation>(out var callbacks))
         {
@@ -221,13 +230,14 @@ internal static class DaprSidecarDiscovery
                 foreach (var callback in callbacks)
                     await callback.Callback(context);
             }
-            catch
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // note: best-effort; we still parse whatever args were appended before the failure.
+                // note: we still parse whatever args were appended before the failure.
+                failure = exception;
             }
         }
 
-        return args.Select(arg => arg as string ?? arg?.ToString() ?? string.Empty).ToList();
+        return (args.Select(arg => arg as string ?? arg?.ToString() ?? string.Empty).ToList(), failure);
     }
 
     /// <summary>
@@ -246,6 +256,28 @@ internal static class DaprSidecarDiscovery
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Reads every value of a repeatable flag, in both the <c>--flag value</c> and <c>--flag=value</c> forms.
+    /// </summary>
+    internal static IReadOnlyList<string> GetArgValues(IReadOnlyList<string> args, string flag)
+    {
+        var values = new List<string>();
+        var inline = flag + "=";
+
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i] == flag)
+            {
+                if (i + 1 < args.Count)
+                    values.Add(args[++i]);
+            }
+            else if (args[i].StartsWith(inline, StringComparison.Ordinal))
+                values.Add(args[i][inline.Length..]);
+        }
+
+        return values;
     }
 
     private static IResource? ParentResource(IResource resource) =>
