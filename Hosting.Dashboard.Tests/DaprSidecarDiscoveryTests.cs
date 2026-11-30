@@ -111,7 +111,8 @@ public class DaprSidecarDiscoveryTests
     internal static async Task<(IReadOnlyDictionary<string, string> Env, DistributedApplicationModel Model)> EvaluateAsync(
         Action<IDistributedApplicationBuilder> arrange,
         DiagridDashboardConfiguration? dashboardConfiguration = null,
-        Action<DiagridDashboardResource>? configureDashboard = null)
+        Action<DiagridDashboardResource>? configureDashboard = null,
+        Func<IDistributedApplicationBuilder, DiagridDashboardResource, DistributedApplicationModel, IServiceProvider, Task>? start = null)
     {
         var builder = DistributedApplication.CreateBuilder();
 
@@ -155,6 +156,10 @@ public class DaprSidecarDiscoveryTests
         // Endpoint references only render once an endpoint is allocated. DCP does that at runtime, so do it here.
         AllocateEndpoints(model);
 
+        // Aspire publishes BeforeResourceStartedEvent just before it starts the dashboard, after the above.
+        if (start is not null)
+            await start(builder, dashboard.Resource, model, app.Services);
+
         var configuration = await ExecutionConfigurationBuilder
             .Create(dashboard.Resource)
             .WithEnvironmentVariablesConfig()
@@ -171,13 +176,18 @@ public class DaprSidecarDiscoveryTests
     private static void AllocateEndpoints(DistributedApplicationModel model)
     {
         var next = 40000;
-        foreach (var resource in model.Resources)
+        // note: resources named "unallocated-*" simulate endpoints Aspire has not allocated (yet).
+        foreach (var resource in model.Resources.Where(resource => !resource.Name.StartsWith("unallocated-", StringComparison.Ordinal)))
         foreach (var endpoint in resource.Annotations.OfType<EndpointAnnotation>())
         {
             var port = endpoint.Port ?? endpoint.TargetPort ?? next++;
 
             // The host's view of the endpoint...
             endpoint.AllocatedEndpoint ??= new AllocatedEndpoint(endpoint, "localhost", port);
+
+            // A test may have set the container network allocation already (e.g. an Aspire container's own address).
+            if (endpoint.AllAllocatedEndpoints.Any(entry => entry.NetworkID == KnownNetworkIdentifiers.DefaultAspireContainerNetwork))
+                continue;
 
             // ...and the container network's view (the dashboard runs in a container by default), which Aspire
             // otherwise waits on forever for DCP to fill in.

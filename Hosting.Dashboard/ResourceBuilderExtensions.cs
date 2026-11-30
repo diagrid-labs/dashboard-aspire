@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Diagrid.Aspire.Hosting.Dashboard;
 
@@ -55,6 +56,12 @@ public static class ResourceBuilderExtensions
 
         // note: the health check needs the endpoint, so it is added after it.
         dashboard.WithHttpHealthCheck("/api/health");
+
+        // note: the Dapr sidecars only exist once the app model is built, so mounts and the store copy are set up
+        // right before the dashboard container starts (and again on every restart).
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (e, ct) =>
+            DashboardStartHandler.OnBeforeStartAsync(
+                resource, e.Services.GetRequiredService<DistributedApplicationModel>(), e.Services, ct));
 
         // note: DEVDASHBOARD_APP_COUNT and the per-app block are owned by DaprSidecarDiscovery.
         return dashboard.WithDiscoveredDaprApps(builder);
